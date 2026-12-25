@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KeyFall — Touch Typing Arcade</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --panel: #111827;
+      --panel-2: #1a2335;
+      --border: #2a3752;
+      --text: #e5edff;
+      --muted: #8fa3c7;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --good: #22c55e;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      /* Finger zone colors */
+      --f-lp: #f43f5e; /* left pinky */
+      --f-lr: #fb923c; /* left ring */
+      --f-lm: #facc15; /* left middle */
+      --f-li: #4ade80; /* left index */
+      --f-th: #94a3b8; /* thumb (space) */
+      --f-ri: #38bdf8; /* right index */
+      --f-rm: #818cf8; /* right middle */
+      --f-rr: #c084fc; /* right ring */
+      --f-rp: #f472b6; /* right pinky */
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #152038 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Top HUD */
+    header {
+      width: 100%;
+      max-width: 1100px;
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.06em;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .stat {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 12px;
+      min-width: 78px;
+      text-align: center;
+    }
+    .stat .label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    .stat .val {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .stat.speed .val { color: var(--warn); }
+    .stat.lives .val { color: var(--bad); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button, select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover, select:hover { border-color: var(--accent); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      border: none;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+
+    /* Game Arena */
+    main {
+      width: 100%;
+      max-width: 1100px;
+      padding: 0 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .arena-wrap {
+      position: relative;
+      width: 100%;
+      height: 410px;
+      background: #070b14;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+    }
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .danger-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 36px;
+      border-top: 2px dashed rgba(239, 68, 68, 0.45);
+      pointer-events: none;
+    }
+    .status-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .status-banner strong { color: var(--accent); }
+
+    /* Overlay Screens */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 11, 20, 0.84);
+      backdrop-filter: blur(4px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      text-align: center;
+      padding: 20px;
+      z-index: 10;
+    }
+    .overlay.hidden { display: none; }
+    .overlay h2 { font-size: 1.9rem; letter-spacing: 0.04em; }
+    .overlay p { max-width: 540px; color: var(--muted); font-size: 0.95rem; line-height: 1.45; }
+    .mode-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    /* On-Screen Keyboard */
+    .keyboard {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      align-items: center;
+    }
+    .kb-row {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      width: 100%;
+    }
+    .key {
+      min-width: 42px;
+      height: 40px;
+      padding: 0 8px;
+      border-radius: 7px;
+      background: #172133;
+      border: 1px solid #2b3a55;
+      border-bottom-width: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #c8d6f0;
+      transition: transform 0.06s ease, box-shadow 0.08s ease, background 0.08s ease;
+    }
+    .key.space {
+      min-width: 280px;
+      max-width: 380px;
+      width: 45%;
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+    }
+    /* Zone borders */
+    .key[data-zone="lp"] { border-bottom-color: var(--f-lp); }
+    .key[data-zone="lr"] { border-bottom-color: var(--f-lr); }
+    .key[data-zone="lm"] { border-bottom-color: var(--f-lm); }
+    .key[data-zone="li"] { border-bottom-color: var(--f-li); }
+    .key[data-zone="th"] { border-bottom-color: var(--f-th); }
+    .key[data-zone="ri"] { border-bottom-color: var(--f-ri); }
+    .key[data-zone="rm"] { border-bottom-color: var(--f-rm); }
+    .key[data-zone="rr"] { border-bottom-color: var(--f-rr); }
+    .key[data-zone="rp"] { border-bottom-color: var(--f-rp); }
+
+    .key.next {
+      background: #0ea5e9;
+      color: #03111c;
+      border-color: #7dd3fc;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.75);
+      transform: translateY(-2px);
+    }
+    .key.hit {
+      background: var(--good);
+      color: #052e16;
+      transform: translateY(1px);
+    }
+    .key.miss {
+      background: var(--bad);
+      color: #fff;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 16, 0.78);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.hidden { display: none; }
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .modal h3 { font-size: 1.2rem; }
+    .modal textarea {
+      width: 100%;
+      min-height: 170px;
+      background: #0b1220;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+      resize: vertical;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Leaderboard Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th, td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    th { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    tr.empty td { text-align: center; color: var(--muted); padding: 16px; }
+
+    .initials-row {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .initials-row input {
+      width: 120px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      text-transform: uppercase;
+      text-align: center;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>KEYFALL</h1>
+    </div>
+    <div class="hud">
+      <div class="stat"><div class="label">Score</div><div class="val" id="hudScore">0</div></div>
+      <div class="stat"><div class="label">Level</div><div class="val" id="hudLevel">1</div></div>
+      <div class="stat speed"><div class="label">Speed</div><div class="val" id="hudSpeed">0.6x</div></div>
+      <div class="stat"><div class="label">WPM</div><div class="val" id="hudWpm">0</div></div>
+      <div class="stat"><div class="label">Acc</div><div class="val" id="hudAcc">100%</div></div>
+      <div class="stat lives"><div class="label">Lives</div><div class="val" id="hudLives">5</div></div>
+    </div>
+    <div class="controls">
+      <select id="modeSelect" title="Select stage">
+        <option value="auto">Auto-Progress</option>
+        <option value="1">1-Letter (Home Row)</option>
+        <option value="2">2-Letter Words</option>
+        <option value="3">3-Letter Words</option>
+        <option value="4">4-Letter Words</option>
+        <option value="5">5-Letter Words</option>
+        <option value="6">6+ Letter Words</option>
+        <option value="custom">Custom Words & Phrases</option>
+      </select>
+      <button id="btnCustomWords">Manage Custom Words</button>
+      <button id="btnLeaderboard">Leaderboard</button>
+      <button id="btnSound">Sound: ON</button>
+      <button id="btnPause">Pause</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="arena-wrap">
+      <canvas id="gameCanvas"></canvas>
+      <div class="danger-line"></div>
+      <div class="status-banner" id="stageBanner">Stage: <strong>Level 1 — Home Row Letters</strong></div>
+
+      <!-- Start Overlay -->
+      <div class="overlay" id="startOverlay">
+        <h2>Touch-Typing Arcade</h2>
+        <p>
+          Keep your eyes on the screen and your fingers on the home row. Destroy falling letters,
+          words, and custom phrases before they cross the red line. Starts gently at
+          <strong>0.6x speed</strong> and ramps up as you clear waves.
+        </p>
+        <div class="mode-row">
+          <button class="primary" id="btnStart">Start Game</button>
+          <button id="btnStartCustom">Play Custom Words</button>
+        </div>
+      </div>
+
+      <!-- Game Over Overlay -->
+      <div class="overlay hidden" id="gameOverOverlay">
+        <h2>Game Over</h2>
+        <p id="gameOverStats">Score: 0 • Level: 1 • WPM: 0 • Accuracy: 100%</p>
+        <div class="initials-row">
+          <input type="text" id="initialsInput" maxlength="8" placeholder="INITIALS" />
+          <button class="primary" id="btnSaveScore">Save Score</button>
+        </div>
+        <div class="mode-row">
+          <button id="btnRestart">Play Again</button>
+          <button id="btnShowBoardOver">View Leaderboard</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="keyboard" id="keyboard"></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--f-lp)"></i>L Pinky</span>
+      <span><i class="dot" style="background:var(--f-lr)"></i>L Ring</span>
+      <span><i class="dot" style="background:var(--f-lm)"></i>L Middle</span>
+      <span><i class="dot" style="background:var(--f-li)"></i>L Index</span>
+      <span><i class="dot" style="background:var(--f-th)"></i>Thumb (Space)</span>
+      <span><i class="dot" style="background:var(--f-ri)"></i>R Index</span>
+      <span><i class="dot" style="background:var(--f-rm)"></i>R Middle</span>
+      <span><i class="dot" style="background:var(--f-rr)"></i>R Ring</span>
+      <span><i class="dot" style="background:var(--f-rp)"></i>R Pinky</span>
+    </div>
+  </main>
+
+  <!-- Custom Words Modal -->
+  <div class="modal-backdrop hidden" id="customModal">
+    <div class="modal">
+      <h3>Manage Custom Words & Phrases</h3>
+      <p style="font-size:0.85rem;color:var(--muted);">
+        Enter one word or phrase per line. Spaces are supported (Spacebar will highlight on the keyboard). Changes save automatically to your browser.
+      </p>
+      <textarea id="customWordsText" spellcheck="false"></textarea>
+      <div class="modal-actions">
+        <button id="btnResetCustom">Reset Defaults</button>
+        <button id="btnCloseCustom">Cancel</button>
+        <button class="primary" id="btnSaveCustom">Save Words</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaderboard Modal -->
+  <div class="modal-backdrop hidden" id="boardModal">
+    <div class="modal">
+      <h3>Top 10 Local High Scores</h3>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Player</th><th>Score</th><th>Lvl</th><th>WPM</th><th>Acc</th></tr>
+        </thead>
+        <tbody id="boardBody"></tbody>
+      </table>
+      <div class="modal-actions">
+        <button id="btnClearBoard">Clear Board</button>
+        <button class="primary" id="btnCloseBoard">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Word Banks ----------
+    const DEFAULT_CUSTOM_WORDS = [
+      'Neurepoch',
+      'Starr Fleet Records',
+      'SDBP',
+      'The Last Hit',
+      'Spectral Designs'
+    ];
+
+    const WORD_BANKS = {
+      1: ['a','s','d','f','g','h','j','k','l','e','i','r','u','t','y','o','p','w','q','n','m','v','c','x','z','b'],
+      2: ['as','at','in','is','it','on','of','to','up','we','go','no','so','do','an','am','be','by','he','me','or','my','us'],
+      3: ['the','and','for','are','but','not','you','all','can','had','her','was','one','our','out','day','get','has','him','his','how','man','new','now','old','see','two','way','who','boy','key','run','top'],
+      4: ['that','with','have','this','will','your','from','they','know','want','been','good','much','some','time','very','when','come','here','just','like','long','make','many','more','only','over','such','take','than','them','well','were','word','type','fast'],
+      5: ['about','after','again','below','could','every','first','found','great','house','large','learn','never','other','place','plant','point','right','small','sound','spell','still','study','their','there','these','thing','think','three','water','where','which','world','would','write'],
+      6: ['keyboard','practice','progress','training','velocity','accuracy','spectrum','creative','terminal','designer','momentum','rhythmic','champion','sequence','campaign','tomorrow','discover','strategy','explorer']
+    };
+
+    const STORAGE_CUSTOM = 'keyfall_custom_words_v1';
+    const STORAGE_SCORES = 'keyfall_highscores_v1';
+
+    function loadCustomWords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_CUSTOM);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) return parsed;
+        }
+      } catch (e) {}
+      return [...DEFAULT_CUSTOM_WORDS];
+    }
+
+    function saveCustomWords(list) {
+      localStorage.setItem(STORAGE_CUSTOM, JSON.stringify(list));
+    }
+
+    function loadScores() {
+      try {
+        const raw = localStorage.getItem(STORAGE_SCORES);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function saveScores(list) {
+      localStorage.setItem(STORAGE_SCORES, JSON.stringify(list.slice(0, 10)));
+    }
+
+    // ---------- On-Screen Keyboard ----------
+    const KB_ROWS = [
+      [['Q','lp'],['W','lr'],['E','lm'],['R','li'],['T','li'],['Y','ri'],['U','ri'],['I','rm'],['O','rr'],['P','rp']],
+      [['A','lp'],['S','lr'],['D','lm'],['F','li'],['G','li'],['H','ri'],['J','ri'],['K','rm'],['L','rr']],
+      [['Z','lp'],['X','lr'],['C','lm'],['V','li'],['B','li'],['N','ri'],['M','ri']],
+      [['SPACE','th']]
+    ];
+    const keyEls = {};
+    const kbContainer = document.getElementById('keyboard');
+    KB_ROWS.forEach(row => {
+      const rEl = document.createElement('div');
+      rEl.className = 'kb-row';
+      row.forEach(([label, zone]) => {
+        const kEl = document.createElement('div');
+        kEl.className = 'key' + (label === 'SPACE' ? ' space' : '');
+        kEl.dataset.zone = zone;
+        kEl.textContent = label === 'SPACE' ? 'SPACE' : label;
+        const mapKey = label === 'SPACE' ? ' ' : label.toLowerCase();
+        keyEls[mapKey] = kEl;
+        rEl.appendChild(kEl);
+      });
+      kbContainer.appendChild(rEl);
+    });
+
+    function highlightNextKey(ch) {
+      Object.values(keyEls).forEach(el => el.classList.remove('next'));
+      if (!ch) return;
+      const target = keyEls[ch.toLowerCase()];
+      if (target) target.classList.add('next');
+    }
+
+    function flashKey(ch, cls) {
+      const target = keyEls[ch.toLowerCase()];
+      if (!target) return;
+      target.classList.add(cls);
+      setTimeout(() => target.classList.remove(cls), 140);
+    }
+
+    // ---------- Web Audio SFX ----------
+    let soundOn = true;
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freq, dur, type = 'sine', vol = 0.08, slide = null) {
+      if (!soundOn) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slide) osc.frequency.exponentialRampToValueAtTime(slide, now + dur);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    }
+
+    // ---------- Game State ----------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = 1000, H = 410;
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      W = rect.width;
+      H = rect.height;
+      canvas.width = W;
+      canvas.height = H;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    let customWords = loadCustomWords();
+    let mode = 'auto';
+    let running = false;
+    let paused = false;
+    let score = 0;
+    let level = 1;
+    let lives = 5;
+    let clearedCount = 0;
+    let totalKeys = 0;
+    let correctKeys = 0;
+    let startTime = 0;
+    let words = [];
+    let lockedWord = null;
+    let particles = [];
+    let lasers = [];
+    let spawnTimer = 0;
+    let lastTs = 0;
+
+    function getSpeedMultiplier() {
+      // Gentle 0.6x start on Level 1, increments progressively by level and waves cleared
+      const base = 0.6 + (level - 1) * 0.14 + Math.floor(clearedCount / 8) * 0.06;
+      return Math.min(2.6, Number(base.toFixed(2)));
+    }
+
+    function getStageLabel() {
+      if (mode === 'custom') return 'Custom Words & Phrases';
+      const stageMap = {
+        1: 'Home Row Letters',
+        2: '2-Letter Words',
+        3: '3-Letter Words',
+        4: '4-Letter Words',
+        5: '5-Letter Words',
+        6: '6+ Letter Words',
+        7: 'Mixed + Custom Phrases'
+      };
+      const idx = mode === 'auto' ? Math.min(7, level) : Number(mode);
+      return `Level ${level} — ${stageMap[idx] || 'Mastery Mix'}`;
+    }
+
+    function pickWord() {
+      if (mode === 'custom') {
+        const list = customWords.length ? customWords : DEFAULT_CUSTOM_WORDS;
+        return list[Math.floor(Math.random() * list.length)];
+      }
+      const stage = mode === 'auto' ? level : Number(mode);
+      if (stage >= 7 && Math.random() < 0.35 && customWords.length) {
+        return customWords[Math.floor(Math.random() * customWords.length)];
+      }
+      const bankKey = Math.min(6, Math.max(1, stage));
+      const pool = WORD_BANKS[bankKey];
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function spawnWord() {
+      const text = pickWord();
+      ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const tw = ctx.measureText(text).width;
+      const pad = 28;
+      const x = Math.max(pad, Math.random() * Math.max(pad, W - tw - pad * 2));
+      const mult = getSpeedMultiplier();
+      // Base px/sec scaled gently for longer phrases so they remain fair
+      const lengthFactor = text.length > 10 ? 0.78 : text.length > 6 ? 0.88 : 1.0;
+      const vy = (26 + Math.random() * 8) * mult * lengthFactor;
+      words.push({
+        text,
+        typed: 0,
+        x,
+        y: -18,
+        vy
+      });
+    }
+
+    function spawnParticles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 40 + Math.random() * 140;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 0.4 + Math.random() * 0.25,
+          maxLife: 0.65,
+          color
+        });
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById('hudScore').textContent = score;
+      document.getElementById('hudLevel').textContent = level;
+      document.getElementById('hudSpeed').textContent = getSpeedMultiplier().toFixed(2).replace(/\.00$/, '.0') + 'x';
+      document.getElementById('hudLives').textContent = lives;
+      const acc = totalKeys > 0 ? Math.round((correctKeys / totalKeys) * 100) : 100;
+      document.getElementById('hudAcc').textContent = acc + '%';
+      const mins = Math.max(0.01, (performance.now() - startTime) / 60000);
+      const wpm = running ? Math.round((correctKeys / 5) / mins) : 0;
+      document.getElementById('hudWpm').textContent = wpm;
+      document.getElementById('stageBanner').innerHTML = `Stage: <strong>${getStageLabel()}</strong>`;
+    }
+
+    function startGame(selectedMode = null) {
+      if (selectedMode) {
+        mode = selectedMode;
+        document.getElementById('modeSelect').value = selectedMode;
+      } else {
+        mode = document.getElementById('modeSelect').value;
+      }
+      running = true;
+      paused = false;
+      score = 0;
+      level = 1;
+      lives = 5;
+      clearedCount = 0;
+      totalKeys = 0;
+      correctKeys = 0;
+      words = [];
+      lockedWord = null;
+      particles = [];
+      lasers = [];
+      spawnTimer = 0.2;
+      startTime = performance.now();
+      document.getElementById('startOverlay').classList.add('hidden');
+      document.getElementById('gameOverOverlay').classList.add('hidden');
+      document.getElementById('btnPause').textContent = 'Pause';
+      updateHUD();
+      lastTs = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+      running = false;
+      highlightNextKey(null);
+      const acc = totalKeys > 0 ? Math.round((correctKeys / totalKeys) * 100) : 100;
+      const mins = Math.max(0.01, (performance.now() - startTime) / 60000);
+      const wpm = Math.round((correctKeys / 5) / mins);
+      document.getElementById('gameOverStats').textContent =
+        `Score: ${score} • Level: ${level} • Speed: ${getSpeedMultiplier()}x • WPM: ${wpm} • Accuracy: ${acc}%`;
+      document.getElementById('gameOverOverlay').classList.remove('hidden');
+      playTone(180, 0.35, 'sawtooth', 0.08, 70);
+    }
+
+    function updateNextKeyHighlight() {
+      if (!running || paused) {
+        highlightNextKey(null);
+        return;
+      }
+      if (lockedWord && lockedWord.typed < lockedWord.text.length) {
+        highlightNextKey(lockedWord.text[lockedWord.typed]);
+        return;
+      }
+      // Highlight the first letter of the lowest falling word
+      if (words.length) {
+        const lowest = words.reduce((a, b) => (a.y > b.y ? a : b));
+        highlightNextKey(lowest.text[lowest.typed]);
+      } else {
+        highlightNextKey(null);
+      }
+    }
+
+    function handleKey(e) {
+      if (!running || paused) return;
+      // Ignore if typing inside an input/textarea
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key.length !== 1) return;
+      if (e.key === ' ') e.preventDefault();
+
+      const ch = e.key.toLowerCase();
+      totalKeys++;
+
+      let target = lockedWord;
+      if (!target || target.typed >= target.text.length) {
+        // Find lowest word matching this starting char
+        const candidates = words
+          .filter(w => w.text[w.typed].toLowerCase() === ch)
+          .sort((a, b) => b.y - a.y);
+        if (candidates.length) {
+          target = candidates[0];
+          lockedWord = target;
+        }
+      }
+
+      if (target && target.text[target.typed].toLowerCase() === ch) {
+        correctKeys++;
+        target.typed++;
+        flashKey(ch, 'hit');
+        playTone(520 + target.typed * 35, 0.07, 'triangle', 0.07);
+
+        ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const tx = target.x + ctx.measureText(target.text.slice(0, target.typed)).width - 6;
+        lasers.push({ x1: W / 2, y1: H - 10, x2: tx, y2: target.y, life: 0.14 });
+
+        if (target.typed >= target.text.length) {
+          score += 10 + target.text.length * 5;
+          clearedCount++;
+          spawnParticles(target.x + 25, target.y, '#38bdf8', 18);
+          playTone(760, 0.14, 'sine', 0.09, 1080);
+          words = words.filter(w => w !== target);
+          lockedWord = null;
+
+          // Level up every 8 cleared words in auto mode (or bump speed wave in fixed mode)
+          if (mode === 'auto' && clearedCount % 8 === 0) {
+            level++;
+          } else if (mode !== 'auto' && clearedCount % 10 === 0) {
+            level++;
+          }
+        }
+      } else {
+        flashKey(ch, 'miss');
+        playTone(140, 0.1, 'square', 0.05);
+      }
+
+      updateHUD();
+      updateNextKeyHighlight();
+    }
+    window.addEventListener('keydown', handleKey);
+
+    function loop(ts) {
+      if (!running) return;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+
+      if (!paused) {
+        spawnTimer -= dt;
+        const spawnInterval = Math.max(0.95, 2.75 - (getSpeedMultiplier() - 0.6) * 0.72);
+        if (spawnTimer <= 0 && words.length < 7) {
+          spawnWord();
+          spawnTimer = spawnInterval;
+        }
+
+        const dangerY = H - 36;
+        for (let i = words.length - 1; i >= 0; i--) {
+          const w = words[i];
+          w.y += w.vy * dt;
+          if (w.y >= dangerY) {
+            spawnParticles(w.x + 20, dangerY, '#ef4444', 14);
+            playTone(160, 0.2, 'sawtooth', 0.07, 90);
+            if (lockedWord === w) lockedWord = null;
+            words.splice(i, 1);
+            lives--;
+            updateHUD();
+            if (lives <= 0) {
+              endGame();
+              return;
+            }
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        for (let i = lasers.length - 1; i >= 0; i--) {
+          lasers[i].life -= dt;
+          if (lasers[i].life <= 0) lasers.splice(i, 1);
+        }
+
+        updateNextKeyHighlight();
+      }
+
+      // Draw
+      ctx.clearRect(0, 0, W, H);
+
+      // Subtle background grid
+      ctx.strokeStyle = 'rgba(42, 55, 82, 0.22)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 48) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+      }
+
+      // Lasers
+      lasers.forEach(l => {
+        ctx.strokeStyle = `rgba(56, 189, 248, ${l.life / 0.14})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(l.x1, l.y1);
+        ctx.lineTo(l.x2, l.y2);
+        ctx.stroke();
+      });
+
+      // Words
+      ctx.font = 'bold 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+      words.forEach(w => {
+        const isLocked = w === lockedWord;
+        const tw = ctx.measureText(w.text).width;
+        // Pill backdrop
+        ctx.fillStyle = isLocked ? 'rgba(14, 165, 233, 0.18)' : 'rgba(17, 24, 39, 0.85)';
+        ctx.strokeStyle = isLocked ? '#38bdf8' : '#2a3752';
+        ctx.lineWidth = isLocked ? 2 : 1;
+        ctx.beginPath();
+        ctx.roundRect(w.x - 10, w.y - 22, tw + 20, 32, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        const typedStr = w.text.slice(0, w.typed);
+        const remStr = w.text.slice(w.typed);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillText(typedStr, w.x, w.y);
+        const offset = ctx.measureText(typedStr).width;
+        ctx.fillStyle = '#e5edff';
+        ctx.fillText(remStr, w.x + offset, w.y);
+      });
+
+      // Particles
+      particles.forEach(p => {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      requestAnimationFrame(loop);
+    }
+
+    // ---------- UI Buttons & Modals ----------
+    document.getElementById('btnStart').addEventListener('click', () => startGame());
+    document.getElementById('btnStartCustom').addEventListener('click', () => startGame('custom'));
+    document.getElementById('btnRestart').addEventListener('click', () => startGame());
+    document.getElementById('modeSelect').addEventListener('change', e => {
+      mode = e.target.value;
+      updateHUD();
+    });
+    document.getElementById('btnSound').addEventListener('click', e => {
+      soundOn = !soundOn;
+      e.target.textContent = `Sound: ${soundOn ? 'ON' : 'OFF'}`;
+    });
+    document.getElementById('btnPause').addEventListener('click', e => {
+      if (!running) return;
+      paused = !paused;
+      e.target.textContent = paused ? 'Resume' : 'Pause';
+    });
+
+    // Custom Words Modal
+    const customModal = document.getElementById('customModal');
+    const customText = document.getElementById('customWordsText');
+    document.getElementById('btnCustomWords').addEventListener('click', () => {
+      customText.value = customWords.join('\n');
+      customModal.classList.remove('hidden');
+    });
+    document.getElementById('btnCloseCustom').addEventListener('click', () => customModal.classList.add('hidden'));
+    document.getElementById('btnResetCustom').addEventListener('click', () => {
+      customText.value = DEFAULT_CUSTOM_WORDS.join('\n');
+    });
+    document.getElementById('btnSaveCustom').addEventListener('click', () => {
+      const cleaned = customText.value.split('\n').map(s => s.trim()).filter(Boolean);
+      customWords = cleaned.length ? cleaned : [...DEFAULT_CUSTOM_WORDS];
+      saveCustomWords(customWords);
+      customModal.classList.add('hidden');
+    });
+
+    // Leaderboard Modal
+    const boardModal = document.getElementById('boardModal');
+    const boardBody = document.getElementById('boardBody');
+    function renderBoard() {
+      const list = loadScores();
+      if (!list.length) {
+        boardBody.innerHTML = '<tr class="empty"><td colspan="6">No scores saved yet. Play a round to get on the board!</td></tr>';
+        return;
+      }
+      boardBody.innerHTML = list.map((s, idx) =>
+        `<tr><td>${idx + 1}</td><td><strong>${s.name}</strong></td><td>${s.score}</td><td>${s.level}</td><td>${s.wpm}</td><td>${s.acc}%</td></tr>`
+      ).join('');
+    }
+    document.getElementById('btnLeaderboard').addEventListener('click', () => {
+      renderBoard();
+      boardModal.classList.remove('hidden');
+    });
+    document.getElementById('btnShowBoardOver').addEventListener('click', () => {
+      renderBoard();
+      boardModal.classList.remove('hidden');
+    });
+    document.getElementById('btnCloseBoard').addEventListener('click', () => boardModal.classList.add('hidden'));
+    document.getElementById('btnClearBoard').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_SCORES);
+      renderBoard();
+    });
+    document.getElementById('btnSaveScore').addEventListener('click', () => {
+      const name = (document.getElementById('initialsInput').value.trim() || 'PLY').toUpperCase().slice(0, 8);
+      const acc = totalKeys > 0 ? Math.round((correctKeys / totalKeys) * 100) : 100;
+      const mins = Math.max(0.01, (performance.now() - startTime) / 60000);
+      const wpm = Math.round((correctKeys / 5) / mins);
+      const list = loadScores();
+      list.push({ name, score, level, wpm, acc });
+      list.sort((a, b) => b.score - a.score);
+      saveScores(list);
+      renderBoard();
+      boardModal.classList.remove('hidden');
+    });
+
+    updateHUD();
+  </script>
+</body>
+</html>
